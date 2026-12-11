@@ -26,7 +26,27 @@ import streamlit as st
 # ----------------------------------------------------------------------------
 
 APP_TITLE = "Klasifikasi Teks Buku"
-DEFAULT_MODEL_DIR = "model_indobert"
+
+
+def _model_bawaan() -> str:
+    """
+    Tentukan isian awal kolom "Folder model".
+
+    Urutan: folder `model_indobert` di sebelah app.py (komputer sendiri) -> nilai
+    MODEL_REPO pada .streamlit/secrets.toml atau variabel lingkungan (hosting,
+    berisi repo id Hugging Face seperti "pemilik/nama-model") -> "model_indobert".
+    """
+    folder_app = os.path.dirname(os.path.abspath(__file__))
+    if os.path.isfile(os.path.join(folder_app, "model_indobert", "config.json")):
+        return "model_indobert"
+    try:
+        repo = st.secrets.get("MODEL_REPO", "")
+    except Exception:
+        repo = ""
+    return repo or os.environ.get("MODEL_REPO", "") or "model_indobert"
+
+
+DEFAULT_MODEL_DIR = _model_bawaan()
 BASE_MODEL_ID = "indobenchmark/indobert-base-p1"
 
 # Urutan label harus SAMA PERSIS dengan saat pelatihan di Colab.

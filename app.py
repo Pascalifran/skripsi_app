@@ -414,12 +414,17 @@ def load_model(model_path: str):
     return tokenizer, model, device
 
 
-def predict(texts, tokenizer, model, device, max_length: int = 128, batch_size: int = 32):
-    """Klasifikasi sekumpulan teks. Mengembalikan array probabilitas (n_teks, n_kelas)."""
+def predict(texts, tokenizer, model, device, max_length: int = 128, batch_size: int = 32,
+            return_logits: bool = False):
+    """Klasifikasi sekumpulan teks. Mengembalikan array probabilitas (n_teks, n_kelas).
+
+    Jika return_logits=True, mengembalikan juga logits mentah (sebelum softmax).
+    """
     import torch
 
     cleaned = [clean_text(t) for t in texts]
     probs_all = []
+    logits_all = []
 
     for i in range(0, len(cleaned), batch_size):
         chunk = cleaned[i : i + batch_size]
@@ -434,8 +439,12 @@ def predict(texts, tokenizer, model, device, max_length: int = 128, batch_size: 
         with torch.no_grad():
             logits = model(**enc).logits
             probs = torch.softmax(logits, dim=-1).cpu().numpy()
+            logits_np = logits.cpu().numpy()
         probs_all.append(probs)
+        logits_all.append(logits_np)
 
+    if return_logits:
+        return np.vstack(probs_all), np.vstack(logits_all)
     return np.vstack(probs_all)
 
 
@@ -749,7 +758,9 @@ with tab1:
                 st.info("Teks masih kosong.")
             else:
                 t0 = time.perf_counter()
-                probs = predict([teks], tokenizer, model, device, max_length)[0]
+                probs_b, logits_b = predict([teks], tokenizer, model, device, max_length,
+                                            return_logits=True)
+                probs, logits = probs_b[0], logits_b[0]
                 durasi = (time.perf_counter() - t0) * 1000
 
                 idx = int(np.argmax(probs))
@@ -771,6 +782,21 @@ with tab1:
                     tok = tokenizer.tokenize(clean_text(teks))
                     st.write(f"**Jumlah token:** {len(tok) + 2} (termasuk `[CLS]` dan `[SEP]`)")
                     st.code(" ".join(["[CLS]"] + tok + ["[SEP]"]), language=None)
+                    st.write("**Perhitungan softmax (logits → probabilitas)**")
+                    eksp = np.exp(logits)
+                    st.dataframe(
+                        pd.DataFrame({
+                            "Kategori": LABELS,
+                            "Logits (Z)": np.round(logits, 4),
+                            "e^Z": np.round(eksp, 4),
+                            "Probabilitas": [f"{p * 100:.2f}%" for p in probs],
+                        }),
+                        hide_index=True,
+                        width="stretch",
+                    )
+                    st.caption(
+                        f"Jumlah e^Z = {eksp.sum():.4f}. Probabilitas kelas ke-i = e^Zi / jumlah e^Z."
+                    )
                     st.caption(f"Waktu inferensi: {durasi:.0f} ms")
         else:
             st.markdown(
